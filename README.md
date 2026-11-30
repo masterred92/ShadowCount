@@ -2,6 +2,13 @@
 
 # Shadow Count (WoW: Forever) v1.1.0
 
+[![MasterRed](https://img.shields.io/badge/MasterRed-Play%20smarter%20%7C%20Know%20more-DB353A?labelColor=141416)](https://github.com/masterred92) ![Independent developer](https://img.shields.io/badge/Independent-Developer-E7E7EA?labelColor=141416)
+
+**Track Nightfall and instant Shadow Bolts, then review post-combat damage.**
+
+[Explore the MasterRed addon collection](https://github.com/masterred92)
+
+
 [![Tests](https://github.com/masterred92/ShadowCount/actions/workflows/tests.yml/badge.svg)](https://github.com/masterred92/ShadowCount/actions/workflows/tests.yml) [![WoW: Forever](https://img.shields.io/badge/WoW%3A%20Forever-Interface%2016001-c8a165)](https://github.com/masterred92/ShadowCount/blob/main/ShadowCount.toc) [![License: MIT](https://img.shields.io/github/license/masterred92/ShadowCount)](https://github.com/masterred92/ShadowCount/blob/main/LICENSE)
 
 A Nightfall counter for Warlocks. A small shadow-purple box counts the Shadow Bolts you cast instantly from a Trance and, when the game lets addons see it, shows **NIGHTFALL!** while Shadow Trance is up and counts the Trances you gain. When the fight ends it shows Shadow Bolt's damage, its share of your damage and the average per bolt, taken from the game's own damage meter.
@@ -62,3 +69,8 @@ The box only appears on a Warlock. Move it by dragging; resize it with the corne
 
 ## Licence
 MIT. Written from scratch; no code copied from other addons.
+
+## More from MasterRed
+
+- [Gale Count](https://github.com/masterred92/GaleCount)
+- [Heat Check](https://github.com/masterred92/HeatCheck)
