@@ -308,6 +308,7 @@ function SC.EndFight()
 end
 
 function SC.FinishFight(f, r)
+  if f.done then return SC.lastFight end
   f.done = true
   local res = { gained = f.gained, spent = f.spent, bolts = f.bolts, duration = f.duration or 0 }
   if r then
@@ -320,6 +321,9 @@ function SC.FinishFight(f, r)
   end
   SC.lastFight = res
   if db and (f.gained > 0 or f.bolts > 0 or (r and r.total > 0)) then
+    db.history = type(db.history) == "table" and db.history or {}
+    db.history[#db.history + 1] = { at = C.Now(), duration = res.duration, gained = res.gained, spent = res.spent, bolts = res.bolts, sb = res.sb, total = res.total }
+    while #db.history > 100 do table.remove(db.history, 1) end
     local s = db.session
     s.fights = s.fights + 1
     if r then
@@ -339,6 +343,16 @@ function SC.FinishFight(f, r)
   end
   if ns.UI then ns.UI.Refresh() end
   return res
+end
+
+function SC.HistoryLines()
+  local lines, history = {}, db and db.history or {}
+  for i = #history, math.max(1, #history - 19), -1 do
+    local h = history[i]
+    lines[#lines + 1] = ("%s | %ds | observed gained %d, spent %d, bolts %d | Shadow Bolt %s / total %s"):format(date("%d %b %H:%M", h.at), math.floor(h.duration), h.gained, h.spent, h.bolts, SC.Short(h.sb), SC.Short(h.total))
+  end
+  if #lines == 0 then lines[1] = "No recorded fights yet." end
+  return lines
 end
 
 function SC.ResetSession()
