@@ -459,7 +459,7 @@ function UI.Lines()
   end
   local out = {}
   local cur = f or SC.fight
-  local hidden = SC.mode == "none" -- gains can't be seen on this client: show instant bolts only
+  local hidden = (f and f.mode or SC.mode) == "none" -- gains can't be seen on this client: show instant bolts only
   if hidden then
     out[#out + 1] = label(L["Fight"]) .. ("%d %s"):format(cur.spent, L["instant"])
   else
@@ -488,6 +488,7 @@ end
 
 function UI.Refresh()
   if not frame then return end
+  if UI.RefreshHistory then UI.RefreshHistory() end
   if SC.fight.inCombat then UI.RenderLive() return end
   if not frame.head:GetText() or frame.head:GetText() == "" then frame.head:SetText(L["Waiting for Nightfall..."]) end
   frame.lines:SetText(table.concat(UI.Lines(), "\n"))
@@ -501,7 +502,8 @@ function UI.RenderShareBar()
   local th = SC.theme
   if th then frame.bar:SetStatusBarColor(unpack(th.accent)) end
   local f = SC.lastFight
-  local share = f and f.share or (SC.SessionStats() or {}).share
+  local share
+  if f then share = f.share else share = (SC.SessionStats() or {}).share end
   frame.bar:SetMinMaxValues(0, 1)
   frame.bar:SetValue(share or 0)
   frame.barText:SetText(L["Shadow Bolt share"] .. " " .. SC.Pct(share))
@@ -518,7 +520,7 @@ function UI.RenderLive()
   if not frame then return end
   local f = SC.fight
   frame.count:SetText(UI.CountText())
-  local head = label(L["Fight"]) .. ("%d %s · %d %s"):format(f.gained, trances(f.gained), f.spent, L["instant"])
+  local head = label(L["Fight"]) .. ("%s Trances · %d %s"):format(SC.mode == "none" and "?" or tostring(f.gained), f.spent, L["instant"])
   local src = SC.LiveSource and SC.LiveSource()
   local total = src and src.totalAmount
   if total ~= nil and AbbreviateNumbers then
@@ -547,7 +549,74 @@ end
 local function onOff(v) return v and L["on"] or L["off"] end
 
 -- ---------- slash command (names live in ns.SLASH, top of ShadowCount.lua) ----------
+
+-- Separate, read-only history window. Existing chat history and saved rows are unchanged.
+local historyWindow
+function UI.RefreshHistory()
+  if not historyWindow or not historyWindow:IsShown() then return end
+  local history = db and db.history or {}
+  local metric, key = "Shadow Bolt", "sb"
+  historyWindow.title:SetText("Shadow Count - " .. metric)
+  historyWindow.note:SetText(("%d stored fights | newest 10 | ? = unknown"):format(#history))
+  local accent = SC.theme and SC.theme.accent or { 1, 0.82, 0.4 }
+  historyWindow:SetBackdropBorderColor(unpack(SC.theme and SC.theme.frame or accent))
+  for i, row in ipairs(historyWindow.rows) do
+    local h = history[#history - i + 1]
+    row:SetShown(h ~= nil)
+    if h then
+      row.when:SetText(date("%d %b %H:%M", h.at) .. " | " .. math.floor(h.duration or 0) .. "s")
+      row.detail:SetText(("Gains %s / instant %s / confirmed %s"):format(h.mode and h.mode ~= "none" and tostring(h.gained or "?") or "?", tostring(h.spent or "?"), tostring(h.confirmed or "?")))
+      local damage, total = h[key], h.total
+      local share = type(damage) == "number" and type(total) == "number" and total > 0 and damage / total or nil
+      row.bar:SetStatusBarColor(unpack(accent))
+      row.bar:SetValue(share and math.max(0, math.min(1, share)) or 0)
+      row.value:SetText(SC.Short(damage) .. " / " .. SC.Short(total) .. " (" .. SC.Pct(share) .. ")")
+    end
+  end
+end
+
+function UI.ShowHistory()
+  if not frame or C.InCombat() then return end
+  if not historyWindow then
+    local w = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+    historyWindow = w
+    w:SetSize(400, 422); w:SetPoint("CENTER"); w:SetFrameStrata("DIALOG")
+    w:SetClampedToScreen(true); w:EnableMouse(true); w:SetMovable(true)
+    w:RegisterForDrag("LeftButton")
+    w:SetScript("OnDragStart", w.StartMoving)
+    w:SetScript("OnDragStop", w.StopMovingOrSizing)
+    w:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
+      edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 14,
+      insets = { left = 3, right = 3, top = 3, bottom = 3 } })
+    w:SetBackdropColor(0.04, 0.02, 0.07, 0.96)
+    w.title = fs(w, "GameFontNormalLarge"); w.title:SetPoint("TOPLEFT", 12, -12)
+    w.note = fs(w); w.note:SetPoint("TOPLEFT", 12, -34)
+    local close = CreateFrame("Button", nil, w, "UIPanelButtonTemplate")
+    close:SetSize(60, 20); close:SetPoint("TOPRIGHT", -8, -8); close:SetText("Close")
+    close:SetScript("OnClick", function() w:Hide() end)
+    w.rows = {}
+    for i = 1, 10 do
+      local row = CreateFrame("Frame", nil, w)
+      row:SetSize(376, 34); row:SetPoint("TOPLEFT", 12, -54 - (i - 1) * 35)
+      row.when = fs(row); row.when:SetPoint("TOPLEFT", 0, 0)
+      row.value = fs(row); row.value:SetPoint("TOPRIGHT", 0, 0); row.value:SetJustifyH("RIGHT")
+      row.detail = fs(row); row.detail:SetPoint("TOPLEFT", 0, -12)
+      row.bar = CreateFrame("StatusBar", nil, row)
+      row.bar:SetPoint("BOTTOMLEFT", 0, 0); row.bar:SetPoint("BOTTOMRIGHT", 0, 0); row.bar:SetHeight(6)
+      row.bar:SetStatusBarTexture(BAR); row.bar:SetMinMaxValues(0, 1)
+      local back = row.bar:CreateTexture(nil, "BACKGROUND")
+      back:SetAllPoints(); back:SetColorTexture(0, 0, 0, 0.55)
+      w.rows[i] = row
+    end
+  end
+  historyWindow:Show()
+  UI.RefreshHistory()
+end
+
+function UI.HistoryFrame() return historyWindow end
+
 local function help()
+  Core.Print("/shc historyui - graphical fight history")
   local c = ns.SLASH[1]
   Core.Print(c .. " show | hide | lock | unlock | resetpos | scale 0.5-2 | size <w> <h> | reset | test")
   Core.Print(c .. " sound every|record|off  |  soundfile theme|trance|shadow|curse")
@@ -605,6 +674,7 @@ local function handle(msg)
       local name = C_Spell and C_Spell.GetSpellName and C.Safe(C_Spell.GetSpellName(row.spellID)) or "?"
       Core.Print(("  %d  %s  %s%s"):format(row.spellID, tostring(name), SC.Short(row.amount), SC.BOLTS[row.spellID] and "  <- Shadow Bolt" or ""))
     end
+  elseif cmd == "historyui" then UI.ShowHistory()
   elseif cmd == "history" then
     Core.Print("Recent fights: observed values only; unknown values are ?.")
     for _, line in ipairs(SC.HistoryLines()) do Core.Print(line) end
@@ -638,6 +708,7 @@ function UI.BuildMenu(_, root)
     function() if not C.InCombat() then handle(settings.locked and "unlock" or "lock") end end)
   root:CreateCheckbox(L["Click-through when locked"], function() return settings.clickThrough == true end, act("clickthrough"))
   root:CreateDivider()
+  root:CreateButton("Fight history", act("historyui"))
   root:CreateButton(L["Test preview"], act("test"))
   root:CreateButton(L["Reset session"], act("reset"))
   root:CreateButton(L["Reset position"], act("resetpos"))
