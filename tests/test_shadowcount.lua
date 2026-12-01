@@ -142,4 +142,11 @@ M.slash("/shc", "lock")
 check(SC.Settings().locked == true and UI.Frame().grip:IsShown() == false, "locked: grip hidden")
 UI.Frame().lock:GetScript("OnClick")(UI.Frame().lock)
 check(SC.Settings().locked == false and UI.Frame().grip:IsShown(), "padlock click unlocks")
+local history = SC.DB().history
+check(type(history) == "table" and #history >= 2, "historical fights survive session reset")
+local count = #history
+SC.FinishFight(SC.fight, nil)
+check(#history == count, "duplicate fight finish ignored")
+M.prints = {}; M.slash("/shc", "history")
+check(M.printed("observed"), "history command reports observations")
 M.done("ShadowCount")
