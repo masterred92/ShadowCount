@@ -605,6 +605,9 @@ local function handle(msg)
       local name = C_Spell and C_Spell.GetSpellName and C.Safe(C_Spell.GetSpellName(row.spellID)) or "?"
       Core.Print(("  %d  %s  %s%s"):format(row.spellID, tostring(name), SC.Short(row.amount), SC.BOLTS[row.spellID] and "  <- Shadow Bolt" or ""))
     end
+  elseif cmd == "history" then
+    Core.Print("Recent fights: observed values only; unknown values are ?.")
+    for _, line in ipairs(SC.HistoryLines()) do Core.Print(line) end
   elseif cmd == "debug" then Core.PrintDebug()
   elseif cmd == "report" then Core.ShowReport(SC.StateLines())
   else help() end
