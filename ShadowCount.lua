@@ -332,7 +332,11 @@ end
 
 function SC.EndFight()
   local f = SC.fight
-  if not f.inCombat or f.done then return end
+  if not f.inCombat or f.done then
+    -- A reload during combat can have no captured start event; still restore the idle UI.
+    if ns.UI then ns.UI.OnCombat(false) end
+    return
+  end
   f.inCombat = false
   pendingFight = f
   f.observationMode = SC.mode
