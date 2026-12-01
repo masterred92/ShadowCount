@@ -149,4 +149,39 @@ SC.FinishFight(SC.fight, nil)
 check(#history == count, "duplicate fight finish ignored")
 M.prints = {}; M.slash("/shc", "history")
 check(M.printed("observed"), "history command reports observations")
+
+-- Regression: an old meter session must not be attributed to a new fight.
+SC.ResetSession()
+M.holdMeterSession = true
+M.fire("PLAYER_REGEN_DISABLED"); M.combat = true
+M.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "stale-meter-regression", 11661)
+M.meter = { total = 99999, rows = { { 11661, 99999 } } }
+M.combat = false; M.fire("PLAYER_REGEN_ENABLED"); M.advance(5)
+check(SC.lastFight and SC.lastFight.total == nil, "stale meter session rejected")
+-- Regression: a rapid second pull retains the observations of the first, without stale damage.
+local previous = #SC.DB().history
+M.fire("PLAYER_REGEN_DISABLED"); M.combat = true
+M.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "rapid-pull-regression", 11661)
+M.combat = false; M.fire("PLAYER_REGEN_ENABLED")
+M.fire("PLAYER_REGEN_DISABLED"); M.combat = true
+check(#SC.DB().history == previous + 1 and SC.DB().history[previous + 1].total == nil, "rapid pull preserves previous observation")
+M.holdMeterSession = false
+M.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "new-pull-regression", 11661)
+M.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "new-pull-regression", 11661)
+check(SC.fight.bolts == 1, "duplicate cast GUID counts once")
+M.combat = false; M.meter = { total = 1000, rows = { { 11661, 300 } } }
+M.fire("PLAYER_REGEN_ENABLED"); M.advance(1)
+check(SC.lastFight.sb == 300, "fresh identified meter session accepted")
+local average = SC.SessionStats().avg
+check(average == 300, "matched session average uses observed sample")
+-- A fight with readable damage but no visible procs/casts cannot inflate that average.
+M.fire("PLAYER_REGEN_DISABLED"); M.combat = true
+M.combat = false; M.meter = { total = 1000, rows = { { 11661, 700 } } }
+M.fire("PLAYER_REGEN_ENABLED"); M.advance(1)
+check(SC.SessionStats().avg == average, "unpaired damage excluded from average")
+M.slash("/shc", "historyui")
+check(UI.HistoryFrame() and UI.HistoryFrame():IsShown(), "graphical history opens")
+check(UI.HistoryFrame().rows[1]:IsShown(), "recent history row visible")
+
+
 M.done("ShadowCount")

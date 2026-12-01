@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.0
+- Separate graphical fight history: `/shc historyui` shows the newest ten stored fights, observed statistics and damage-share bars. Existing text history remains available.
+- Reject old meter sessions; preserve recorded counts on rapid successive pulls even when meter data is unavailable.
+- Session averages use paired damage and observed count samples collected with this version. Existing totals and history are preserved; prior average samples cannot be verified.
+- Deduplicate repeated cast GUIDs; distinguish confirmed Shadow Trance consumption from observed instant casts and mark unavailable gains as unknown.
+
 ## 1.2.0
 - `/shc history` displays recent observed gains, spent procs and Shadow Bolt damage; retains up to 100 fights across session resets and ignores duplicate finishes.
 

@@ -1,6 +1,12 @@
-<p align="center"><img src="media/screenshots/mockup.png" alt="Shadow Count layout" width="640"></p>
+# Shadow Count (WoW: Forever) v1.3.0
 
-# Shadow Count (WoW: Forever) v1.2.0
+**Know when Nightfall strikes: track visible Shadow Trance and instant Shadow Bolts.**
+
+New: `/shc historyui` opens a separate graphical view of the newest ten stored fights. Unknown values are marked `?`. Damage bars represent the tracked spell's share of observed total damage. Session averages use matched observations recorded after the update; previous totals, settings and fight history are retained. Visible counts can be incomplete under Forever's combat-data restrictions.
+
+- Shadow-purple Nightfall alert and countdown when a Trance can be observed.
+- Track observed gains and instant Shadow Bolt casts; history separates confirmed Trances from inferred instant casts.
+- Configurable sound, compact mode, fade, lock, and click-through.
 
 `/shc history` shows recent observed gains, spending and damage.
 

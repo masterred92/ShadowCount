@@ -122,7 +122,7 @@ function SC.EvaluateMode()
 end
 
 -- ---------- Shadow Trance ----------
-local lastGain, expiry, auraExp
+local lastGain, expiry, auraExp, lastAuraLoss
 local hardCasts = {} -- castGUID -> true for Shadow Bolts that showed a cast bar
 
 local function setTrance(up)
@@ -150,7 +150,7 @@ function SC.OnTranceGain(t)
   return true
 end
 
--- A Shadow Bolt went off. No cast bar = instant = a Trance was spent, seen or not. If its cast GUID can't be read,
+-- A Shadow Bolt went off. No cast bar is evidence of an instant cast, not proof of Nightfall. If its cast GUID can't be read,
 -- it only counts when a seen Trance is up.
 function SC.OnBolt(castGUID)
   local f = SC.fight
@@ -160,8 +160,15 @@ function SC.OnBolt(castGUID)
   local hard = guid ~= nil and hardCasts[guid]
   if guid ~= nil then hardCasts[guid] = nil end
   if hard or (guid == nil and not SC.tranceUp) then return false end
+  -- The legacy spent count is an observed instant-cast count, not proof of Nightfall.
+  local confirmed = SC.tranceUp or (lastAuraLoss and now() - lastAuraLoss <= DEDUPE)
+  lastAuraLoss = nil
   f.spent = f.spent + 1
-  if db then db.session.spent = db.session.spent + 1 end
+  if confirmed then f.confirmed = (f.confirmed or 0) + 1 end
+  if db then
+    db.session.spent = db.session.spent + 1
+    if confirmed then db.session.confirmed = (db.session.confirmed or 0) + 1 end
+  end
   if SC.tranceUp then setTrance(false) end
   if ns.UI then ns.UI.OnSpent() end
   return true
@@ -173,8 +180,18 @@ function SC.OnCastStart(unit, castGUID, spellID)
   if guid ~= nil then hardCasts[guid] = true end
 end
 
+local recentCasts, castOrder = {}, {}
+local function duplicateCast(guid)
+  guid = C.Safe(guid)
+  if type(guid) ~= "string" then return false end
+  if recentCasts[guid] then return true end
+  recentCasts[guid] = true; castOrder[#castOrder + 1] = guid
+  if #castOrder > 128 then recentCasts[table.remove(castOrder, 1)] = nil end
+  return false
+end
 function SC.OnSpellcast(unit, castGUID, spellID)
   if unit ~= "player" or C.IsSecret(spellID) then return end
+  if (spellID == SC.TRANCE or SC.BOLTS[spellID]) and duplicateCast(castGUID) then return end
   if spellID == SC.TRANCE then
     SC.castsSeen = SC.castsSeen + 1
     if db and not db.castSeen then db.castSeen = true end
@@ -204,6 +221,7 @@ function SC.OnAura(unit)
     if not SC.tranceUp or (exp and auraExp and exp > auraExp) then SC.OnTranceGain() end
     auraExp = exp or auraExp
   elseif up == false and SC.tranceUp then
+    lastAuraLoss = now() -- tolerate aura removal arriving just before cast success
     setTrance(false)
   end
 end
@@ -232,17 +250,29 @@ function SC.MeterAvailable()
   return avail == true, why
 end
 
-function SC.MeterSource()
+local function meterSessionIDs()
+  if not (C_DamageMeter and C_DamageMeter.GetAvailableCombatSessions) then return nil end
+  local ok, list = pcall(C_DamageMeter.GetAvailableCombatSessions)
+  if not ok or C.IsSecret(list) or type(list) ~= "table" then return nil end
+  local ids = {}
+  for _, entry in ipairs(list) do
+    local id = C.SafeNumber(entry.sessionID)
+    if id then ids[id] = true end
+  end
+  return ids
+end
+
+function SC.MeterSource(excluded)
   if not C_DamageMeter then return nil end
   local guid = playerGUID()
   local dmg = Enum and Enum.DamageMeterType and Enum.DamageMeterType.DamageDone or 0
   if C_DamageMeter.GetAvailableCombatSessions and C_DamageMeter.GetCombatSessionSourceFromID then
     local ok, list = pcall(C_DamageMeter.GetAvailableCombatSessions)
     local newest
-    if ok and type(list) == "table" then
+    if ok and not C.IsSecret(list) and type(list) == "table" then
       for _, s in ipairs(list) do
         local id = C.SafeNumber(s.sessionID)
-        if id and (not newest or id > newest) then newest = id end
+        if id and (not excluded or not excluded[id]) and (not newest or id > newest) then newest = id end
       end
     end
     if newest then
@@ -250,6 +280,7 @@ function SC.MeterSource()
       if ok2 and type(src) == "table" then return src end
     end
   end
+  if excluded then return nil end -- no identified new session: never reuse a previous fight
   if C_DamageMeter.GetCombatSessionSourceFromType then
     local cur = Enum and Enum.DamageMeterSessionType and Enum.DamageMeterSessionType.Current or 1
     local ok, src = pcall(C_DamageMeter.GetCombatSessionSourceFromType, cur, dmg, guid)
@@ -285,23 +316,39 @@ function SC.ReadMeter(src)
 end
 
 -- ---------- fights ----------
+local pendingFight
+local function finishPending()
+  if pendingFight and not pendingFight.done then SC.FinishFight(pendingFight, nil) end
+  pendingFight = nil
+end
+
 function SC.StartFight()
+  finishPending()
   SC.fight = newFight()
+  SC.fight.previousSessions = meterSessionIDs()
   SC.fight.inCombat = true
   if ns.UI then ns.UI.OnCombat(true) end
 end
 
 function SC.EndFight()
   local f = SC.fight
+  if not f.inCombat or f.done then
+    -- A reload during combat can have no captured start event; still restore the idle UI.
+    if ns.UI then ns.UI.OnCombat(false) end
+    return
+  end
   f.inCombat = false
+  pendingFight = f
+  f.observationMode = SC.mode
   f.duration = math.max(0, now() - f.start)
   if ns.UI then ns.UI.OnCombat(false) end
   local tries = 0
   local function attempt()
     tries = tries + 1
     if SC.fight ~= f or f.done then return end
-    local r = SC.ReadMeter()
-    if r or tries >= 4 then SC.FinishFight(f, r) return end
+    local src = f.previousSessions and SC.MeterSource(f.previousSessions)
+    local r = src and SC.ReadMeter(src)
+    if r or tries >= 4 then SC.FinishFight(f, r); pendingFight = nil; return end
     C_Timer.After(1, attempt)
   end
   C_Timer.After(0.5, attempt)
@@ -310,7 +357,8 @@ end
 function SC.FinishFight(f, r)
   if f.done then return SC.lastFight end
   f.done = true
-  local res = { gained = f.gained, spent = f.spent, bolts = f.bolts, duration = f.duration or 0 }
+  local res = { gained = f.gained, spent = f.spent, bolts = f.bolts, confirmed = f.confirmed or 0,
+    mode = f.observationMode or SC.mode, duration = f.duration or 0 }
   if r then
     res.total = r.total
     if r.split then
@@ -322,7 +370,7 @@ function SC.FinishFight(f, r)
   SC.lastFight = res
   if db and (f.gained > 0 or f.bolts > 0 or (r and r.total > 0)) then
     db.history = type(db.history) == "table" and db.history or {}
-    db.history[#db.history + 1] = { at = C.Now(), duration = res.duration, gained = res.gained, spent = res.spent, bolts = res.bolts, sb = res.sb, total = res.total }
+    db.history[#db.history + 1] = { at = C.Now(), duration = res.duration, gained = res.gained, spent = res.spent, bolts = res.bolts, confirmed = res.confirmed, mode = res.mode, sb = res.sb, total = res.total }
     while #db.history > 100 do table.remove(db.history, 1) end
     local s = db.session
     s.fights = s.fights + 1
@@ -331,7 +379,11 @@ function SC.FinishFight(f, r)
       if f.bolts > 0 then db.meterSplits = r.split end
       if r.split then
         s.sb = s.sb + r.sb
-        s.measuredBolts = s.measuredBolts + f.bolts
+        if res.avg then
+          s.measuredBolts = s.measuredBolts + f.bolts
+          s.matchedDamage = (s.matchedDamage or 0) + r.sb
+          s.matchedCount = (s.matchedCount or 0) + f.bolts
+        end
         if res.avg and res.avg > s.bestAvg and f.bolts >= 2 then
           local beaten = s.bestAvg > 0
           s.bestAvg = res.avg
@@ -349,7 +401,7 @@ function SC.HistoryLines()
   local lines, history = {}, db and db.history or {}
   for i = #history, math.max(1, #history - 19), -1 do
     local h = history[i]
-    lines[#lines + 1] = ("%s | %ds | observed gained %d, spent %d, bolts %d | Shadow Bolt %s / total %s"):format(date("%d %b %H:%M", h.at), math.floor(h.duration), h.gained, h.spent, h.bolts, SC.Short(h.sb), SC.Short(h.total))
+    lines[#lines + 1] = ("%s | %ds | observed gained %s, instant %d, bolts %d, confirmed %s | Shadow Bolt %s / total %s"):format(date("%d %b %H:%M", h.at), math.floor(h.duration), h.mode and h.mode ~= "none" and tostring(h.gained) or "?", h.spent, h.bolts, tostring(h.confirmed or "?"), SC.Short(h.sb), SC.Short(h.total))
   end
   if #lines == 0 then lines[1] = "No recorded fights yet." end
   return lines
@@ -357,6 +409,7 @@ end
 
 function SC.ResetSession()
   if not db then return end
+  finishPending()
   db.session = newSession()
   SC.lastFight = nil
   if ns.UI then ns.UI.Refresh() end
@@ -368,7 +421,7 @@ function SC.SessionStats()
   return {
     gained = s.gained, spent = s.spent, bolts = s.bolts, fights = s.fights, total = s.total, sb = s.sb, bestAvg = s.bestAvg,
     share = (s.total > 0 and s.sb > 0) and s.sb / s.total or nil,
-    avg = s.measuredBolts > 0 and s.sb / s.measuredBolts or nil,
+    avg = (s.matchedCount or 0) > 0 and s.matchedDamage / s.matchedCount or nil,
   }
 end
 
