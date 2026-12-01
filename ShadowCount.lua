@@ -150,7 +150,7 @@ function SC.OnTranceGain(t)
   return true
 end
 
--- A Shadow Bolt went off. No cast bar = instant = a Trance was spent, seen or not. If its cast GUID can't be read,
+-- A Shadow Bolt went off. No cast bar is evidence of an instant cast, not proof of Nightfall. If its cast GUID can't be read,
 -- it only counts when a seen Trance is up.
 function SC.OnBolt(castGUID)
   local f = SC.fight
@@ -269,7 +269,7 @@ function SC.MeterSource(excluded)
   if C_DamageMeter.GetAvailableCombatSessions and C_DamageMeter.GetCombatSessionSourceFromID then
     local ok, list = pcall(C_DamageMeter.GetAvailableCombatSessions)
     local newest
-    if ok and type(list) == "table" then
+    if ok and not C.IsSecret(list) and type(list) == "table" then
       for _, s in ipairs(list) do
         local id = C.SafeNumber(s.sessionID)
         if id and (not excluded or not excluded[id]) and (not newest or id > newest) then newest = id end
@@ -397,7 +397,7 @@ function SC.HistoryLines()
   local lines, history = {}, db and db.history or {}
   for i = #history, math.max(1, #history - 19), -1 do
     local h = history[i]
-    lines[#lines + 1] = ("%s | %ds | observed gained %d, spent %d, bolts %d | Shadow Bolt %s / total %s"):format(date("%d %b %H:%M", h.at), math.floor(h.duration), h.gained, h.spent, h.bolts, SC.Short(h.sb), SC.Short(h.total))
+    lines[#lines + 1] = ("%s | %ds | observed gained %s, instant %d, bolts %d, confirmed %s | Shadow Bolt %s / total %s"):format(date("%d %b %H:%M", h.at), math.floor(h.duration), h.mode and h.mode ~= "none" and tostring(h.gained) or "?", h.spent, h.bolts, tostring(h.confirmed or "?"), SC.Short(h.sb), SC.Short(h.total))
   end
   if #lines == 0 then lines[1] = "No recorded fights yet." end
   return lines
