@@ -4,7 +4,7 @@
 
 Know when Nightfall strikes: track visible Shadow Trance and instant Shadow Bolts.
 
-## Description (copy from here)
+## Description
 
 # Shadow Count
 
@@ -25,11 +25,3 @@ A compact shadow-purple Warlock tracker built for WoW: Forever (Interface 16001)
 Forever restricts combat data. Counts depend on observable events; missing data is unknown, and inferred instant casts are not proof of Nightfall. Damage is read only from identifiable readable meter sessions. No gameplay automation. Free and open source.
 
 [Source and issues](https://github.com/masterred92/ShadowCount)
-
-## Gallery plan
-
-1. Actual Nightfall alert in the class theme.
-2. Post-combat statistics and compact mode.
-3. Graphical fight history.
-
-Use genuine game screenshots or clearly labeled offline previews from executed UI code, with simulated data and substitute textures/fonts. Do not use AI-designed mockups.
