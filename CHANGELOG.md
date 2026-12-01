@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.2.0
+- `/shc history` displays recent observed gains, spent procs and Shadow Bolt damage; retains up to 100 fights across session resets and ignores duplicate finishes.
+
 ## 1.1.0
 - **Idle fade:** out of combat the box rests at 35% alpha and comes back to full in combat, under the mouse, while a Trance is up and during `/shc test`. On by default; `/shc fade` or the right-click menu turns it off.
 - **Trance drain bar:** while a detected Shadow Trance is up, the bar turns violet-white and drains over its 10 seconds (`NIGHTFALL! 6.2s`), then goes back to the Shadow Bolt share bar when the Trance is spent or runs out. It never starts for a Trance the game hides from addons; when no time can be read it stays full with a plain `NIGHTFALL!` instead of counting down.
