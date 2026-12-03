@@ -163,7 +163,10 @@ function M.loadAddon(dir, name)
 end
 
 function M.fire(event, ...)
-  if event == "PLAYER_REGEN_ENABLED" and not M.holdMeterSession then M.meterSessionID = (M.meterSessionID or 7) + 1 end
+  if event == "PLAYER_REGEN_ENABLED" and not M.holdMeterSession then
+    M.meterSessionID = (M.meterSessionID or 7) + 1
+    M.fire("DAMAGE_METER_COMBAT_SESSION_UPDATED", Enum.DamageMeterSessionType.Expired, M.meterSessionID)
+  end
   for _, f in ipairs(M.frames) do
     if f.events[event] and f.scripts.OnEvent then f.scripts.OnEvent(f, event, ...) end
   end

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.1
+- Bind post-combat damage to one identified meter session. Ambiguous or unreadable results remain unknown.
+- Compute session damage shares only from fights with a readable spell breakdown. Preserve existing history and totals.
+- Keep fights that span a reset in history without mixing their damage into the new session. Save completed observations on logout.
+
 ## 1.3.0
 - Separate graphical fight history: `/shc historyui` shows the newest ten stored fights, observed statistics and damage-share bars. Existing text history remains available.
 - Reject old meter sessions; preserve recorded counts on rapid successive pulls even when meter data is unavailable.
