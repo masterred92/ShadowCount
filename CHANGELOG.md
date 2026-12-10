@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.3.2
+- KennyShared 2.0.1: settings load safely after going back to an older version of the addon; saved data from a newer version no longer causes a Lua error on login.
+
 ## 1.3.1
 - Bind post-combat damage to one identified meter session. Ambiguous or unreadable results remain unknown.
 - Compute session damage shares only from fights with a readable spell breakdown. Preserve existing history and totals.
