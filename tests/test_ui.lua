@@ -71,5 +71,26 @@ fr:GetScript("OnUpdate")(fr, 1)
 check(fr.head:GetText() == "NIGHTFALL!", "secret clock: stays plain")
 GetTime, C_UnitAuras.GetPlayerAuraBySpellID = getTime, api
 SC.tranceUp = false; UI.OnTrance(false)
+
+-- Hardcore combat-safety: no drag/resize in combat, history hides on pull, /shc report blocked in combat
+UI.ShowHistory()
+check(UI.HistoryFrame() and UI.HistoryFrame():IsShown() == true, "history opens out of combat")
+M.combat = true; M.fire("PLAYER_REGEN_DISABLED")
+check(UI.HistoryFrame():IsShown() == false, "history hides when combat starts")
+local moved, sized = false, false
+local origMove, origSize = fr.StartMoving, fr.StartSizing
+fr.StartMoving = function() moved = true end
+fr.StartSizing = function() sized = true end
+fr:GetScript("OnDragStart")(fr)
+fr.grip:GetScript("OnMouseDown")(fr.grip)
+check(not moved and not sized, "drag and resize blocked in combat")
+fr.StartMoving, fr.StartSizing = origMove, origSize
+local reportOpened = false
+local origReport = ns.Core.ShowReport
+ns.Core.ShowReport = function() reportOpened = true end
+M.slash("/shc", "report")
+check(not reportOpened, "/shc report blocked in combat")
+ns.Core.ShowReport = origReport
+M.combat = false; M.fire("PLAYER_REGEN_ENABLED"); M.advance(5)
 check(errors() == base, "no Lua errors recorded")
 M.done("ShadowCount UI")
