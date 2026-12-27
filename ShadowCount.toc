@@ -1,4 +1,4 @@
-## Interface: 16001
+## Interface: 16001, 16002
 ## Title: Shadow Count
 ## Notes: Know when Nightfall strikes: track visible Shadow Trance and instant Shadow Bolts. Post-combat damage and graphical history when data is available.
 ## Author: Kenny
