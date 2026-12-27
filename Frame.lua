@@ -13,6 +13,7 @@ local frame, db, settings, ticker
 local draining = false -- frame.bar is the 10s Trance drain bar (not the Shadow Bolt share bar)
 local preview = nil    -- { left = seconds } while the /shc test preview runs
 local hovering = false -- the mouse is over the box (or one of its buttons)
+local mustWait
 local ICON = "Interface\\Icons\\Spell_Shadow_Twilight" -- 136223, Shadow Trance's own icon
 local BAR = "Interface\\TargetingFrame\\UI-StatusBar"
 local GRIP = "Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up"
@@ -36,6 +37,7 @@ local function label(text) return GOLD .. text .. ":|r " end
 local function trances(n) return n == 1 and L["Trance"] or L["Trances"] end
 
 function UI.Place()
+  if not frame or mustWait() then return end
   local p = db.point or UI.DEFAULT_POINT
   frame:ClearAllPoints()
   frame:SetPoint(p[1], UIParent, p[1], p[2], p[3])
@@ -64,7 +66,7 @@ end
 
 -- Layout and mouse changes. The box is a plain (non-secure) frame, so they are safe at any time; if it were ever
 -- protected (say a secure parent), they wait for the end of combat instead of tainting anything.
-local function mustWait()
+mustWait = function()
   if C.InCombat() and frame:IsProtected() then UI.layoutPending = true return true end
   return false
 end
@@ -150,11 +152,11 @@ function UI.Build(database, s)
   frame:SetScript("OnLeave", hoverCheck)
   -- right-click: the quick menu (out of combat only; see UI.OpenMenu)
   frame:SetScript("OnMouseUp", function(self, button) if button == "RightButton" then UI.OpenMenu(self) end end)
-  frame:SetScript("OnDragStart", function(self) if not settings.locked then self:StartMoving() end end)
+  frame:SetScript("OnDragStart", function(self) if not settings.locked and not C.InCombat() then self:StartMoving() end end)
   frame:SetScript("OnDragStop", function(self)
     self:StopMovingOrSizing()
     local p, _, _, x, y = self:GetPoint()
-    db.point = { p, x, y }
+    if p then db.point = { p, x, y } end
   end)
 
   local icon = frame:CreateTexture(nil, "ARTWORK")
@@ -237,7 +239,7 @@ function UI.Build(database, s)
   grip:SetSize(14, 14)
   grip:SetPoint("BOTTOMRIGHT", -4, 4)
   grip:SetNormalTexture(GRIP)
-  grip:SetScript("OnMouseDown", function() if not settings.locked then frame:StartSizing("BOTTOMRIGHT") end end)
+  grip:SetScript("OnMouseDown", function() if not settings.locked and not C.InCombat() then frame:StartSizing("BOTTOMRIGHT") end end)
   grip:SetScript("OnLeave", hoverCheck)
   grip:SetScript("OnMouseUp", function()
     frame:StopMovingOrSizing()
@@ -436,7 +438,12 @@ end
 
 function UI.OnCombat(inCombat)
   if frame then
-    if inCombat then UI.StopPreview() end -- the box goes live; the preview never runs in a fight
+    if inCombat then
+      UI.StopPreview() -- the box goes live; the preview never runs in a fight
+      frame:StopMovingOrSizing()
+      local hw = UI.HistoryFrame and UI.HistoryFrame()
+      if hw then hw:Hide() end
+    end
     frame.reset:SetShown(not inCombat and not settings.compact) -- no Reset button in combat (or in compact mode)
     if inCombat and not SC.tranceUp then frame.head:SetText(L["Waiting for Nightfall..."]) end -- a fresh headline for each fight
   end
@@ -445,7 +452,11 @@ function UI.OnCombat(inCombat)
   elseif not inCombat and ticker then
     ticker:Cancel(); ticker = nil
   end
-  if not inCombat and UI.layoutPending then UI.ApplyLayout() end
+  if not inCombat and UI.layoutPending then
+    UI.ApplyLayout()
+    UI.Place()
+    UI.UpdateVisibility()
+  end
   UI.UpdateAlpha()
   UI.Refresh()
 end
@@ -583,7 +594,7 @@ function UI.ShowHistory()
     w:SetSize(400, 422); w:SetPoint("CENTER"); w:SetFrameStrata("DIALOG")
     w:SetClampedToScreen(true); w:EnableMouse(true); w:SetMovable(true)
     w:RegisterForDrag("LeftButton")
-    w:SetScript("OnDragStart", w.StartMoving)
+    w:SetScript("OnDragStart", function(self) if not C.InCombat() then self:StartMoving() end end)
     w:SetScript("OnDragStop", w.StopMovingOrSizing)
     w:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
       edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 14,
@@ -679,7 +690,7 @@ local function handle(msg)
     Core.Print("Recent fights: observed values only; unknown values are ?.")
     for _, line in ipairs(SC.HistoryLines()) do Core.Print(line) end
   elseif cmd == "debug" then Core.PrintDebug()
-  elseif cmd == "report" then Core.ShowReport(SC.StateLines())
+  elseif cmd == "report" then if C.InCombat() then Core.Print(L["not in combat."]) else Core.ShowReport(SC.StateLines()) end
   else help() end
 end
 
